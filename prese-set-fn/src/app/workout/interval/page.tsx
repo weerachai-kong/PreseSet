@@ -6,6 +6,10 @@ import { Pause, Play, SkipForward, Square } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageLoading } from "@/components/LoginPrompt";
 import { PhoneShell } from "@/components/PhoneShell";
+import {
+  StepNoteInfoButton,
+  StepNotePopup,
+} from "@/components/StepNotePopup";
 import { programsApi, scheduleApi, sessionsApi } from "@/lib/api";
 import type { Program } from "@/lib/api/types";
 import { inferStepKind, stepDetail } from "@/lib/api/helpers";
@@ -46,6 +50,7 @@ function IntervalWorkoutContent() {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [paused, setPaused] = useState(true);
   const [finished, setFinished] = useState(false);
+  const [noteStepOrder, setNoteStepOrder] = useState<number | null>(null);
   /** Per-step segment index to resume when jumping back in the playlist. */
   const [stepResumeIndex, setStepResumeIndex] = useState<Record<number, number>>(
     {},
@@ -508,6 +513,10 @@ function IntervalWorkoutContent() {
         : "—";
   const roundCaption =
     current?.stepKind === "REPS_SETS" ? t("setsCount") : t("rounds");
+  const noteStep =
+    noteStepOrder != null
+      ? (program.steps.find((s) => s.order === noteStepOrder) ?? null)
+      : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col px-6 pt-8 pb-6">
@@ -592,6 +601,7 @@ function IntervalWorkoutContent() {
               hasTimeline,
             }) => {
               const dimmed = isDone || roundStatus === "done";
+              const note = step.instruction?.trim() ?? "";
               const statusText = isActive
                 ? t("workoutStepActive")
                 : roundStatus === "done"
@@ -608,18 +618,19 @@ function IntervalWorkoutContent() {
                 if (el) playlistItemRefs.current.set(step.order, el);
                 else playlistItemRefs.current.delete(step.order);
               }}
+              className={`flex items-stretch gap-1 rounded-xl border transition-colors ${
+                isActive
+                  ? "border-2 border-lime bg-lime/15 shadow-sm"
+                  : dimmed
+                    ? "border-border bg-surface-muted/80 opacity-60"
+                    : "border-border bg-surface app-card"
+              }`}
             >
               <button
                 type="button"
                 disabled={!hasTimeline || isActive}
                 onClick={() => jumpToStep(step.order)}
-                className={`flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
-                  isActive
-                    ? "border-2 border-lime bg-lime/15 shadow-sm"
-                    : dimmed
-                      ? "border-border bg-surface-muted/80 opacity-60"
-                      : "border-border bg-surface app-card hover:border-lime/30"
-                } disabled:cursor-default`}
+                className="flex min-w-0 flex-1 items-start gap-3 px-3 py-3 text-left disabled:cursor-default"
               >
                 <span
                   className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
@@ -660,6 +671,15 @@ function IntervalWorkoutContent() {
                   </p>
                 </div>
               </button>
+              {note ? (
+                <div className="flex items-center pr-2">
+                  <StepNoteInfoButton
+                    label={t("viewNote")}
+                    active={isActive}
+                    onClick={() => setNoteStepOrder(step.order)}
+                  />
+                </div>
+              ) : null}
             </li>
               );
             },
@@ -737,6 +757,13 @@ function IntervalWorkoutContent() {
           </div>
         )}
       </div>
+
+      <StepNotePopup
+        open={noteStepOrder != null && Boolean(noteStep?.instruction?.trim())}
+        stepTitle={noteStep?.title ?? ""}
+        note={noteStep?.instruction?.trim() ?? ""}
+        onClose={() => setNoteStepOrder(null)}
+      />
     </div>
   );
 }

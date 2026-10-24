@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useSyncExternalStore, useState } from "react";
+import { useSyncExternalStore, useState } from "react";
 import { ButtonLoadingLabel } from "@/components/Loading";
 import { PhoneShell } from "@/components/PhoneShell";
 import { sessionsApi } from "@/lib/api";
@@ -15,7 +15,6 @@ import {
   readSessionSummary,
   storeSessionSummary,
   subscribeSessionSummary,
-  type SessionSummary,
 } from "@/lib/workout/sessionSummary";
 
 export default function SummaryPage() {
@@ -28,46 +27,44 @@ export default function SummaryPage() {
     () => null,
   );
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
-  const saveSession = useCallback(
-    async (data: SessionSummary) => {
-      if (!token) return false;
-      setSaving(true);
-      try {
-        await sessionsApi.create(token, {
-          programId: data.programId,
-          mode: data.mode,
-          startedAt: data.startedAt,
-          endedAt: data.endedAt,
-          completed: true,
-          summaryJson: {
-            programName: data.programName,
-            totalSeconds: data.totalSeconds,
-            roundsCompleted: data.roundsCompleted,
-            roundsTotal: data.roundsTotal,
-          },
-        });
-        const saved = { ...data, saved: true };
-        storeSessionSummary(saved);
-        return true;
-      } catch {
-        return false;
-      } finally {
-        setSaving(false);
-      }
-    },
-    [token],
-  );
+  const handleSaveDone = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSaveFailed(false);
 
-  const onSaveDone = async () => {
     if (!summary) {
       router.push("/history");
       return;
     }
 
     if (!summary.saved) {
-      const ok = await saveSession(summary);
-      if (!ok) return;
+      if (!token) {
+        setSaveFailed(true);
+        setSaving(false);
+        return;
+      }
+      try {
+        await sessionsApi.create(token, {
+          programId: summary.programId,
+          mode: summary.mode,
+          startedAt: summary.startedAt,
+          endedAt: summary.endedAt,
+          completed: true,
+          summaryJson: {
+            programName: summary.programName,
+            totalSeconds: summary.totalSeconds,
+            roundsCompleted: summary.roundsCompleted,
+            roundsTotal: summary.roundsTotal,
+          },
+        });
+        storeSessionSummary({ ...summary, saved: true });
+      } catch {
+        setSaveFailed(true);
+        setSaving(false);
+        return;
+      }
     }
 
     clearSessionSummary();
@@ -86,6 +83,8 @@ export default function SummaryPage() {
       </PhoneShell>
     );
   }
+
+  const showSaveError = saveFailed || !summary.saved;
 
   return (
     <PhoneShell>
@@ -122,25 +121,36 @@ export default function SummaryPage() {
               {summary.roundsCompleted} / {summary.roundsTotal}
             </span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-sm text-muted">{t("program")}</span>
-            <span className="font-bold text-foreground">{summary.programName}</span>
+          <div className="flex justify-between gap-4">
+            <span className="shrink-0 text-sm text-muted">{t("program")}</span>
+            <span className="truncate text-right font-bold text-foreground">
+              {summary.programName}
+            </span>
           </div>
         </div>
 
-        {!summary.saved ? (
+        {showSaveError ? (
           <p className="mt-4 text-sm text-danger">{t("sessionSaveFailed")}</p>
         ) : null}
 
         <button
           type="button"
           disabled={saving}
-          onClick={() => void onSaveDone()}
+          onClick={() => void handleSaveDone()}
           className="mt-8 w-full rounded-xl bg-lime py-4 text-lg font-bold text-white disabled:opacity-60"
         >
-          <ButtonLoadingLabel loading={saving}>{t("saveDone")}</ButtonLoadingLabel>
+          <ButtonLoadingLabel loading={saving} loadingText={t("loading")}>
+            {t("saveDone")}
+          </ButtonLoadingLabel>
         </button>
-        <Link href="/home" className="mt-4 text-sm text-muted underline">
+        <Link
+          href="/home"
+          aria-disabled={saving}
+          tabIndex={saving ? -1 : undefined}
+          className={`mt-4 text-sm text-muted underline ${
+            saving ? "pointer-events-none opacity-40" : ""
+          }`}
+        >
           {t("backHome")}
         </Link>
       </div>
