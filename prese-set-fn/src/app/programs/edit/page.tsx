@@ -7,6 +7,8 @@ import { ButtonLoadingLabel, ListSkeleton } from "@/components/Loading";
 import { LoginPrompt, PageLoading } from "@/components/LoginPrompt";
 import { PageContent } from "@/components/PageContent";
 import { PageHeader } from "@/components/PageHeader";
+import { AiProgramImportDialog } from "@/components/AiProgramImportDialog";
+import type { AiProgramImportApplyPayload } from "@/components/AiProgramImportDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DeleteIconButton } from "@/components/DeleteIconButton";
 import { PhoneShell } from "@/components/PhoneShell";
@@ -166,6 +168,7 @@ function EditProgramContent() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [saveConfirmOpen, setSaveConfirmOpen] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [aiImportOpen, setAiImportOpen] = useState(false);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [expandedClientId, setExpandedClientId] = useState<string | null>(
     initialNewProgram.steps[0]?.clientId ?? null,
@@ -449,6 +452,27 @@ function EditProgramContent() {
     setDeleteError(null);
   };
 
+  const onAiImportApply = (payload: AiProgramImportApplyPayload) => {
+    const nextSteps: StepDraft[] = payload.steps.map((s) => ({
+      clientId: newClientId(),
+      order: s.order,
+      kind: s.kind,
+      title: s.title,
+      instruction: s.instruction,
+      workSeconds: s.workSeconds,
+      restSeconds: s.restSeconds,
+      rounds: s.rounds,
+      reps: s.reps,
+      sets: s.sets,
+      restBetweenSetsSeconds: s.restBetweenSetsSeconds,
+    }));
+    setName(payload.name);
+    setSteps(nextSteps);
+    setPreset(payload.mode === "MIXED" ? "MIXED" : payload.mode);
+    setExpandedClientId(nextSteps[0]?.clientId ?? null);
+    setError(null);
+  };
+
   return (
     <>
       <div className="flex h-full min-h-0 flex-col">
@@ -519,6 +543,14 @@ function EditProgramContent() {
           </div>
           <p className="mt-2 text-sm text-muted">{t("programModeHint")}</p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setAiImportOpen(true)}
+          className="w-full rounded-xl border border-lime/35 bg-lime/10 py-2.5 text-sm font-semibold text-lime"
+        >
+          {t("aiImport")}
+        </button>
 
         <div className="space-y-2">
           {visibleSteps.length === 0 ? (
@@ -848,6 +880,25 @@ function EditProgramContent() {
         error={deleteConfirm ? deleteError : null}
         onConfirm={onConfirmDelete}
         onCancel={onCancelDelete}
+      />
+
+      <AiProgramImportDialog
+        open={aiImportOpen}
+        programName={name}
+        contextSteps={steps.map((s) => ({
+          order: s.order,
+          title: s.title,
+          kind: s.kind,
+          instruction: s.instruction,
+          workSeconds: s.workSeconds,
+          restSeconds: s.restSeconds,
+          rounds: s.rounds,
+          reps: s.reps,
+          sets: s.sets,
+          restBetweenSetsSeconds: s.restBetweenSetsSeconds,
+        }))}
+        onClose={() => setAiImportOpen(false)}
+        onApply={onAiImportApply}
       />
     </>
   );
