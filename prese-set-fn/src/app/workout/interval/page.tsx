@@ -10,7 +10,7 @@ import {
   StepNoteInfoButton,
   StepNotePopup,
 } from "@/components/StepNotePopup";
-import { programsApi, scheduleApi, sessionsApi } from "@/lib/api";
+import { programsApi, scheduleApi } from "@/lib/api";
 import type { Program } from "@/lib/api/types";
 import { inferStepKind, stepDetail } from "@/lib/api/helpers";
 import { useAuth } from "@/lib/auth/AuthContext";
@@ -429,27 +429,10 @@ function IntervalWorkoutContent() {
       saved: false,
     };
 
-    void (async () => {
-      try {
-        await sessionsApi.create(token, {
-          programId: program.id,
-          mode: program.mode,
-          startedAt: summary.startedAt,
-          endedAt: summary.endedAt,
-          completed: true,
-          summaryJson: {
-            programName: program.name,
-            totalSeconds: elapsedSec,
-            roundsCompleted: summary.roundsCompleted,
-            roundsTotal: summary.roundsTotal,
-          },
-        });
-        storeSessionSummary({ ...summary, saved: true });
-      } catch {
-        storeSessionSummary(summary);
-      }
-      router.push("/summary");
-    })();
+    // Do not await the network here — go to the summary immediately.
+    // The summary page saves the session and shows a spinner meanwhile.
+    storeSessionSummary(summary);
+    router.push("/summary");
   }, [finished, program, token, timeline, router]);
 
   useEffect(() => {

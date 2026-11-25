@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSyncExternalStore, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ButtonLoadingLabel } from "@/components/Loading";
 import { PhoneShell } from "@/components/PhoneShell";
 import { sessionsApi } from "@/lib/api";
@@ -15,6 +15,7 @@ import {
   readSessionSummary,
   storeSessionSummary,
   subscribeSessionSummary,
+  type SessionSummary,
 } from "@/lib/workout/sessionSummary";
 
 export default function SummaryPage() {
@@ -28,45 +29,64 @@ export default function SummaryPage() {
   );
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const savingRef = useRef(false);
+  const autoSaveTriedRef = useRef(false);
+
+  const persistSession = useCallback(
+    async (data: SessionSummary): Promise<boolean> => {
+      if (!token) {
+        setSaveFailed(true);
+        return false;
+      }
+      if (savingRef.current) return false;
+
+      savingRef.current = true;
+      setSaving(true);
+      setSaveFailed(false);
+      try {
+        await sessionsApi.create(token, {
+          programId: data.programId,
+          mode: data.mode,
+          startedAt: data.startedAt,
+          endedAt: data.endedAt,
+          completed: true,
+          summaryJson: {
+            programName: data.programName,
+            totalSeconds: data.totalSeconds,
+            roundsCompleted: data.roundsCompleted,
+            roundsTotal: data.roundsTotal,
+          },
+        });
+        storeSessionSummary({ ...data, saved: true });
+        return true;
+      } catch {
+        setSaveFailed(true);
+        return false;
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [token],
+  );
+
+  // Save automatically after arriving here, so the workout never waits on the network.
+  useEffect(() => {
+    if (!summary || summary.saved || !token || autoSaveTriedRef.current) return;
+    autoSaveTriedRef.current = true;
+    void persistSession(summary);
+  }, [summary, token, persistSession]);
 
   const handleSaveDone = async () => {
     if (saving) return;
-    setSaving(true);
-    setSaveFailed(false);
-
     if (!summary) {
       router.push("/history");
       return;
     }
-
     if (!summary.saved) {
-      if (!token) {
-        setSaveFailed(true);
-        setSaving(false);
-        return;
-      }
-      try {
-        await sessionsApi.create(token, {
-          programId: summary.programId,
-          mode: summary.mode,
-          startedAt: summary.startedAt,
-          endedAt: summary.endedAt,
-          completed: true,
-          summaryJson: {
-            programName: summary.programName,
-            totalSeconds: summary.totalSeconds,
-            roundsCompleted: summary.roundsCompleted,
-            roundsTotal: summary.roundsTotal,
-          },
-        });
-        storeSessionSummary({ ...summary, saved: true });
-      } catch {
-        setSaveFailed(true);
-        setSaving(false);
-        return;
-      }
+      const ok = await persistSession(summary);
+      if (!ok) return;
     }
-
     clearSessionSummary();
     router.push("/history");
   };
@@ -83,8 +103,6 @@ export default function SummaryPage() {
       </PhoneShell>
     );
   }
-
-  const showSaveError = saveFailed || !summary.saved;
 
   return (
     <PhoneShell>
@@ -129,7 +147,7 @@ export default function SummaryPage() {
           </div>
         </div>
 
-        {showSaveError ? (
+        {saveFailed ? (
           <p className="mt-4 text-sm text-danger">{t("sessionSaveFailed")}</p>
         ) : null}
 
